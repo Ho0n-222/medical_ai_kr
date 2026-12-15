@@ -1,5 +1,7 @@
 name: Publish audited static site
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -18,7 +20,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Verify reviewed files and empty feeds
+      - name: Verify reviewed files and public feed
         shell: bash
         run: |
           set -euo pipefail
@@ -31,15 +33,21 @@ jobs:
           import json, pathlib, xml.etree.ElementTree as ET
           root = pathlib.Path("site")
           data = json.loads((root/"posts.json").read_text())
-          assert data["posts"] == [] and data["count"] == 0
-          assert not ET.parse(root/"rss.xml").findall(".//item")
-          assert not any((root/n).exists() for n in ("posts", "images", "pagefind", "src", "editor"))
+          ids = {p["id"] for p in data["posts"]}
+          assert not ids & {"attention", "learning-curve", "stable-softmax", "palette", "note-20261215-101290"}
+          assert len(ids) == data["count"] == len(data["posts"])
+          assert {p.parent.name for p in root.glob("posts/*/index.html")} == ids
+          assert len(ET.parse(root/"rss.xml").findall(".//item")) == len(ids)
+          assert not any((root/n).exists() for n in ("images", "src", "editor", "review", "graph"))
+          assert (root/"pagefind").exists() == bool(ids)
+          assert "AI시대 생존일기" == data["title"]
           assert "https://ho0n-222.github.io/medical_ai_kr/" in (root/"index.html").read_text()
           PY
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
   deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
     needs: package
     runs-on: ubuntu-latest
     permissions:
