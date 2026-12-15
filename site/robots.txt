@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://ho0n-222.github.io/medical_ai_kr/sitemap-index.xml

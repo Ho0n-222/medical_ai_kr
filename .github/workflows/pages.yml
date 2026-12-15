@@ -1,0 +1,53 @@
+name: Publish audited static site
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'Ho0n-222/medical_ai_kr' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify reviewed files and empty feeds
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d site && test ! -L site && test -s site/index.html
+          test -z "$(find site ! -type f ! -type d -print -quit)"
+          test -z "$(find site -type f -links +1 -print -quit)"
+          test -z "$(find site -name '.*' -print -quit)"
+          LC_ALL=C find site -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | cmp - SHA256SUMS
+          python3 - <<'PY'
+          import json, pathlib, xml.etree.ElementTree as ET
+          root = pathlib.Path("site")
+          data = json.loads((root/"posts.json").read_text())
+          assert data["posts"] == [] and data["count"] == 0
+          assert not ET.parse(root/"rss.xml").findall(".//item")
+          assert not any((root/n).exists() for n in ("posts", "images", "pagefind", "src", "editor"))
+          assert "https://ho0n-222.github.io/medical_ai_kr/" in (root/"index.html").read_text()
+          PY
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
